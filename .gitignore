@@ -7,12 +7,21 @@ Thumbs.db
 # Environment / Secrets
 .env
 .env.local
+.env.*.local
 *.local
 
 # Dependencies / Build outputs
 node_modules/
+dist/
+build/
+.vercel/
+*.log
+npm-debug.log*
+
+# Runtime / Local Store
+backend/data/store.json
+
+# Python / Misc
 __pycache__/
 *.pyc
 .venv/
-dist/
-build/

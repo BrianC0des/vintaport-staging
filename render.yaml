@@ -1,0 +1,16 @@
+services:
+  - type: web
+    name: vintaport-zamboanga-api
+    runtime: node
+    plan: free
+    rootDir: backend
+    buildCommand: npm install && npm run build
+    startCommand: npm start
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: CORS_ORIGIN
+        value: "*"
+      - key: STAFF_PIN
+        value: ZAMBO2026
