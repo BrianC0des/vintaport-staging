@@ -11,7 +11,7 @@
 - [x] Project workspace created (`Buildathon 2026`)
 - [x] Local Git repository initialized
 - [x] Status report & ideation template prepared
-- [ ] Remote GitHub repository linked and pushed
+- [x] Remote GitHub repository linked and pushed (`https://github.com/contactspeared-cmd/buildathon-2026`)
 - [ ] Problem statement & target user defined
 - [ ] Core solution & MVP scope selected
 - [ ] Tech stack & architecture finalized
