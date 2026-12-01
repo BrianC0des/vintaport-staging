@@ -1,0 +1,18 @@
+# OS / Editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# Environment / Secrets
+.env
+.env.local
+*.local
+
+# Dependencies / Build outputs
+node_modules/
+__pycache__/
+*.pyc
+.venv/
+dist/
+build/
