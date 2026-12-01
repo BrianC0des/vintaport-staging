@@ -76,9 +76,22 @@ export type CommunityReport = {
 
 export type HubMeta = {
   lastSynced: string;
-  sdgCoveragePct: number;
-  verifiedRoutesCount: number;
-  totalRoutesCount: number;
+};
+
+export type WeatherData = {
+  available: boolean;
+  location?: string;
+  temperatureC?: number;
+  windSpeedKmh?: number;
+  windGustsKmh?: number;
+  weatherCode?: number;
+  conditionLabel?: string;
+  waveHeightM?: number;
+  wavePeriodS?: number;
+  seaStateLabel?: string;
+  observedAt?: string;
+  source: string;
+  error?: string;
 };
 
 export type BootstrapResponse = {
@@ -87,6 +100,7 @@ export type BootstrapResponse = {
   portals: Portal[];
   reports: CommunityReport[];
   meta: HubMeta;
+  weather?: WeatherData;
 };
 
 export type Page =

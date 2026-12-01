@@ -1,18 +1,22 @@
+import { useEffect } from 'react';
 import {
   AlertTriangle,
   ArrowRight,
   Ban,
   Building2,
   CheckCircle2,
+  CloudSun,
   Compass,
   ExternalLink,
   ShieldCheck,
   Ship,
+  Thermometer,
   Truck,
   Waves,
+  Wind,
   X,
 } from 'lucide-react';
-import type { Portal, Status, Trip } from '../types';
+import type { Portal, Status, Trip, WeatherData } from '../types';
 
 export const button =
   'inline-flex min-h-11 items-center justify-center gap-2 rounded-lg px-4 py-2.5 text-sm font-semibold transition hover:brightness-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-700 focus-visible:ring-offset-2';
@@ -188,6 +192,16 @@ export function AlternativesPanel({
   );
 }
 
+function operatorMatchesPortal(portalOperator: string, tripOperator: string): boolean {
+  const a = portalOperator.toLowerCase();
+  const b = tripOperator.toLowerCase();
+  if (a === b) return true;
+  if (a.startsWith('ibnerizam') && b.startsWith('ibnerizam')) return true;
+  if (a.startsWith('aleson') && b.startsWith('aleson')) return true;
+  if (a.startsWith('ever') && b.startsWith('ever')) return true;
+  return false;
+}
+
 export function BookingOptions({
   trip,
   portals,
@@ -203,7 +217,9 @@ export function BookingOptions({
 }) {
   const options = sortPortalsOfficialFirst(
     portals.filter(
-      (p) => p.kind !== 'Information only' && p.operators.includes(trip.operator),
+      (p) =>
+        p.kind !== 'Information only' &&
+        p.operators.some((op) => operatorMatchesPortal(op, trip.operator)),
     ),
   );
 
@@ -214,10 +230,10 @@ export function BookingOptions({
     >
       <div className="flex items-start justify-between gap-3">
         <div>
-          <h3 className="font-bold text-[#254b40]">Continue with an official channel first</h3>
+          <h3 className="font-bold text-[#254b40]">Continue with a provider</h3>
           <p className="mt-1 text-sm leading-6 text-slate-600">
-            For {trip.operator} · Zamboanga → {trip.destination}. VintaPort links you directly to
-            operators and authorized counters to help avoid fixers.
+            For {trip.operator} · Zamboanga → {trip.destination}. Confirm this sailing on the
+            provider’s site or at the terminal counter.
           </p>
         </div>
         {showClose && onClose && (
@@ -281,16 +297,238 @@ export function BookingOptions({
       )}
 
       <p className="mt-4 text-xs leading-5 text-slate-600">
-        External links open in a new tab · Availability and terminal fees may vary · VintaPort
-        collects zero payments.
+        Unverified links · Opens a new tab · Availability and fees may vary. No payment is
+        collected by VintaPort.
       </p>
       <button
         type="button"
         onClick={onGoToBook}
         className="mt-1 min-h-11 text-sm font-semibold text-[#35644d] underline underline-offset-4"
       >
-        View full anti-fixer booking directory
+        View all booking channels
       </button>
+    </section>
+  );
+}
+
+export function BookingModal({
+  trip,
+  trips,
+  portals,
+  onClose,
+  onGoToBook,
+  onViewTrip,
+}: {
+  trip: Trip;
+  trips: Trip[];
+  portals: Portal[];
+  onClose: () => void;
+  onGoToBook: () => void;
+  onViewTrip: (trip: Trip) => void;
+}) {
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [onClose]);
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-[#1c2d26]/55 p-4 backdrop-blur-[2px]"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="booking-modal-title"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+    >
+      <div className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-2xl border border-[#dbe7df] bg-white shadow-2xl">
+        <div className="flex items-start justify-between gap-4 border-b border-[#e0e7e4] px-5 py-4 md:px-6">
+          <div>
+            <p className="text-xs font-semibold uppercase tracking-wider text-[#64765c]">
+              Where to book · {trip.id}
+            </p>
+            <h2 id="booking-modal-title" className="mt-1 text-xl font-bold text-[#254b40]">
+              {trip.operator} · Zamboanga → {trip.destination}
+            </h2>
+            <p className="mt-1 text-xs text-slate-600">
+              {trip.time} · {trip.vessel} · {trip.type} · Gate {trip.gate} · ₱
+              {trip.fare.toLocaleString()}
+            </p>
+          </div>
+          <button
+            type="button"
+            aria-label="Close booking modal"
+            onClick={onClose}
+            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-[#e0e7e4] bg-[#fafbf8] text-[#293e35] hover:bg-[#eff3ea]"
+          >
+            <X className="h-5 w-5" aria-hidden="true" />
+          </button>
+        </div>
+
+        {isDisrupted(trip.status) && (
+          <div className="border-b border-[#e8dfc9] bg-[#fbf6e9] p-5 md:px-6">
+            <AlternativesPanel
+              destination={trip.destination}
+              trips={trips}
+              excludeTripId={trip.id}
+              onViewTrip={(alt) => {
+                onClose();
+                onViewTrip(alt);
+              }}
+            />
+          </div>
+        )}
+
+        <BookingOptions
+          trip={trip}
+          portals={portals}
+          showClose={false}
+          onGoToBook={() => {
+            onClose();
+            onGoToBook();
+          }}
+        />
+      </div>
+    </div>
+  );
+}
+
+export function WeatherStrip({
+  weather,
+  onOpenAdvisories,
+}: {
+  weather?: WeatherData;
+  onOpenAdvisories: () => void;
+}) {
+  if (!weather || !weather.available) return null;
+  return (
+    <button
+      type="button"
+      onClick={onOpenAdvisories}
+      className="mb-4 flex w-full flex-wrap items-center justify-between gap-3 rounded-xl border border-[#dbe7df] bg-[#f2f7f2] px-4 py-2.5 text-left text-xs text-[#254b40] transition hover:brightness-[0.98]"
+    >
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+        <span className="inline-flex items-center gap-1.5 font-bold">
+          <CloudSun className="h-4 w-4 text-[#386751]" aria-hidden="true" />
+          Zamboanga Strait (Live Open-Meteo):
+        </span>
+        <span className="inline-flex items-center gap-1">
+          <Thermometer className="h-3.5 w-3.5 text-[#568268]" aria-hidden="true" />
+          {weather.temperatureC}°C · {weather.conditionLabel}
+        </span>
+        <span className="inline-flex items-center gap-1">
+          <Wind className="h-3.5 w-3.5 text-[#568268]" aria-hidden="true" />
+          Wind {weather.windSpeedKmh} km/h
+          {weather.windGustsKmh !== undefined ? ` (gusts ${weather.windGustsKmh} km/h)` : ''}
+        </span>
+        {weather.waveHeightM !== undefined && (
+          <span className="inline-flex items-center gap-1">
+            <Waves className="h-3.5 w-3.5 text-[#568268]" aria-hidden="true" />
+            Waves {weather.waveHeightM}m ({weather.seaStateLabel})
+          </span>
+        )}
+      </div>
+      <span className="font-semibold text-[#386751] underline underline-offset-4">
+        Sea conditions →
+      </span>
+    </button>
+  );
+}
+
+export function WeatherCard({ weather }: { weather?: WeatherData }) {
+  if (!weather) return null;
+
+  if (!weather.available) {
+    return (
+      <section className={`${panel} mb-6 p-5`}>
+        <div className="flex items-start gap-3">
+          <CloudSun className="mt-0.5 h-5 w-5 shrink-0 text-slate-500" aria-hidden="true" />
+          <div>
+            <h2 className="text-base font-bold text-[#254b40]">
+              Live Zamboanga Strait Weather &amp; Sea Conditions
+            </h2>
+            <p className="mt-1 text-sm text-slate-600">
+              Live marine telemetry from {weather.source || 'Open-Meteo'} is currently unavailable.
+              Confirm sea conditions directly with the Philippine Coast Guard before sailing.
+            </p>
+          </div>
+        </div>
+      </section>
+    );
+  }
+
+  return (
+    <section
+      aria-label="Live Zamboanga Strait Weather and Sea Conditions"
+      className="mb-6 rounded-xl border border-[#dbe7df] bg-[#f2f7f2] p-5 md:p-6"
+    >
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <p className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-[#386751]">
+            <CloudSun className="h-4 w-4" aria-hidden="true" />
+            Live Open-Meteo · {weather.location || 'Zamboanga Strait'}
+          </p>
+          <h2 className="mt-1.5 text-xl font-bold text-[#254b40]">
+            Live Zamboanga Strait Weather &amp; Sea Conditions
+          </h2>
+        </div>
+        {weather.observedAt && (
+          <span className="rounded-full border border-[#cfdbcc] bg-white px-3 py-1 text-xs font-medium text-[#254b40]">
+            Observed: {weather.observedAt}
+          </span>
+        )}
+      </div>
+
+      <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
+        <div className="rounded-lg border border-[#e0e7e4] bg-white p-3.5">
+          <p className="flex items-center gap-1 text-xs text-slate-600">
+            <Thermometer className="h-3.5 w-3.5 text-[#568268]" aria-hidden="true" />
+            Temperature
+          </p>
+          <p className="mt-1 text-lg font-bold text-[#254b40]">{weather.temperatureC}°C</p>
+          <p className="text-xs text-slate-600">{weather.conditionLabel}</p>
+        </div>
+
+        <div className="rounded-lg border border-[#e0e7e4] bg-white p-3.5">
+          <p className="flex items-center gap-1 text-xs text-slate-600">
+            <Wind className="h-3.5 w-3.5 text-[#568268]" aria-hidden="true" />
+            Wind
+          </p>
+          <p className="mt-1 text-lg font-bold text-[#254b40]">{weather.windSpeedKmh} km/h</p>
+          <p className="text-xs text-slate-600">
+            {weather.windGustsKmh !== undefined
+              ? `Gusts up to ${weather.windGustsKmh} km/h`
+              : 'Surface wind'}
+          </p>
+        </div>
+
+        <div className="rounded-lg border border-[#e0e7e4] bg-white p-3.5">
+          <p className="flex items-center gap-1 text-xs text-slate-600">
+            <Waves className="h-3.5 w-3.5 text-[#568268]" aria-hidden="true" />
+            Wave Height
+          </p>
+          <p className="mt-1 text-lg font-bold text-[#254b40]">
+            {weather.waveHeightM !== undefined ? `${weather.waveHeightM} m` : 'N/A'}
+          </p>
+          <p className="text-xs text-slate-600">{weather.seaStateLabel || 'Marine forecast'}</p>
+        </div>
+
+        <div className="rounded-lg border border-[#e0e7e4] bg-white p-3.5">
+          <p className="text-xs text-slate-600">Wave Period</p>
+          <p className="mt-1 text-lg font-bold text-[#254b40]">
+            {weather.wavePeriodS !== undefined ? `${weather.wavePeriodS} s` : 'N/A'}
+          </p>
+          <p className="text-xs text-slate-600">Source: {weather.source}</p>
+        </div>
+      </div>
+
+      <p className="mt-3 text-xs leading-5 text-slate-600">
+        Attribution: {weather.source}. Weather telemetry does not replace Philippine Coast Guard
+        departure clearance.
+      </p>
     </section>
   );
 }

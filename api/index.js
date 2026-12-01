@@ -3,8 +3,10 @@ import path from 'node:path';
 
 const STORE_PATH = '/tmp/vintaport-vercel-store.json';
 const STAFF_PIN = process.env.STAFF_PIN || 'ZAMBO2026';
+const WEATHER_TTL_MS = 5 * 60 * 1000;
 
 let memoryStore = null;
+let weatherCache = { expiresAt: 0, data: null };
 
 function formatPhtTimestamp(date = new Date()) {
   const parts = new Intl.DateTimeFormat('en-GB', {
@@ -21,8 +23,96 @@ function formatPhtTimestamp(date = new Date()) {
   return `${get('hour')}:${get('minute')} PHT · ${get('day')} ${get('month')} ${get('year')}`;
 }
 
+function wmoConditionLabel(code) {
+  if (code === 0) return 'Clear sky';
+  if (code <= 3) return 'Partly cloudy';
+  if (code === 45 || code === 48) return 'Fog';
+  if (code >= 51 && code <= 57) return 'Drizzle';
+  if (code >= 61 && code <= 67) return 'Rain';
+  if (code >= 80 && code <= 82) return 'Rain showers';
+  if (code >= 95) return 'Thunderstorm';
+  return 'Mixed conditions';
+}
+
+function seaStateLabel(waveHeightM) {
+  if (waveHeightM == null || Number.isNaN(waveHeightM)) return 'Unknown';
+  if (waveHeightM < 0.5) return 'Calm';
+  if (waveHeightM < 1.25) return 'Slight';
+  if (waveHeightM < 2.5) return 'Moderate';
+  return 'Rough';
+}
+
+async function getLiveWeather() {
+  const now = Date.now();
+  if (weatherCache.data && now < weatherCache.expiresAt) {
+    return weatherCache.data;
+  }
+
+  const forecastUrl =
+    'https://api.open-meteo.com/v1/forecast?latitude=6.9214&longitude=122.0790&current=temperature_2m,wind_speed_10m,wind_gusts_10m,weather_code&timezone=Asia%2FManila';
+  const marineUrl =
+    'https://marine-api.open-meteo.com/v1/marine?latitude=6.9214&longitude=122.0790&current=wave_height,wave_period&timezone=Asia%2FManila';
+
+  try {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 5000);
+    const [forecastRes, marineRes] = await Promise.all([
+      fetch(forecastUrl, { signal: controller.signal }),
+      fetch(marineUrl, { signal: controller.signal }),
+    ]);
+    clearTimeout(timer);
+
+    if (!forecastRes.ok) {
+      throw new Error(`Forecast HTTP ${forecastRes.status}`);
+    }
+
+    const forecastJson = await forecastRes.json();
+    const current = forecastJson?.current;
+    if (!current || current.temperature_2m === undefined) {
+      throw new Error('Missing current forecast data');
+    }
+
+    let waveHeightM = null;
+    let wavePeriodS = null;
+    if (marineRes.ok) {
+      const marineJson = await marineRes.json();
+      if (marineJson?.current) {
+        waveHeightM =
+          marineJson.current.wave_height !== undefined ? Number(marineJson.current.wave_height) : null;
+        wavePeriodS =
+          marineJson.current.wave_period !== undefined ? Number(marineJson.current.wave_period) : null;
+      }
+    }
+
+    const weatherCode = Number(current.weather_code ?? 0);
+    const result = {
+      available: true,
+      location: 'Zamboanga Strait',
+      temperatureC: Number(current.temperature_2m),
+      windSpeedKmh: Number(current.wind_speed_10m ?? 0),
+      windGustsKmh: Number(current.wind_gusts_10m ?? 0),
+      weatherCode,
+      conditionLabel: wmoConditionLabel(weatherCode),
+      waveHeightM,
+      wavePeriodS,
+      seaStateLabel: seaStateLabel(waveHeightM),
+      observedAt: current.time ? `${current.time} PHT` : formatPhtTimestamp(),
+      source: 'Open-Meteo Weather & Marine API',
+    };
+
+    weatherCache = { expiresAt: now + WEATHER_TTL_MS, data: result };
+    return result;
+  } catch {
+    return {
+      available: false,
+      source: 'Open-Meteo',
+      error: 'Unavailable',
+    };
+  }
+}
+
 function createSeedData() {
-  const verifiedAt = '14:00 PHT · 01 Dec 2026';
+  const verifiedAt = 'Sample timetable · Confirm with operator';
 
   const trips = [
     {
@@ -38,9 +128,9 @@ function createSeedData() {
       gate: 'Pier 1 · Gate A',
       status: 'Boarding',
       delay: 0,
-      source: 'Weesam Express timetable',
+      source: 'Project brief / Pamasahe',
       verifiedAt,
-      notes: 'Updated timetable effective Sep 9, 2026. Check-in closes 20 minutes before departure.',
+      notes: 'Timetable changes reported in May, Aug, and Sep 2026; confirm departure at Pier 1.',
     },
     {
       id: 'trip-montenegro-isabela-1',
@@ -55,9 +145,9 @@ function createSeedData() {
       gate: 'RoRo Ramp 2',
       status: 'Loading cargo',
       delay: 35,
-      source: 'Port of Zamboanga dispatcher',
+      source: 'Project brief / Pamasahe',
       verifiedAt,
-      notes: 'Heavy cargo loading for Basilan supply trucks; passengers boarding on upper deck.',
+      notes: 'RoRo crossing; cargo loading may push departure.',
     },
     {
       id: 'trip-fastcat-isabela-1',
@@ -72,9 +162,9 @@ function createSeedData() {
       gate: 'RoRo Ramp 1',
       status: 'On time',
       delay: 0,
-      source: 'FastCat official counter',
+      source: 'Project brief / 12Go',
       verifiedAt,
-      notes: 'Air-conditioned tourist and economy cabins available; walk-in office at Cawa-Cawa.',
+      notes: 'Walk-in office reported at Port Area, R.T. Lim Boulevard, Cawa-Cawa.',
     },
     {
       id: 'trip-aleson-lamitan-1',
@@ -89,9 +179,9 @@ function createSeedData() {
       gate: 'Pier 2 · Gate B',
       status: 'On time',
       delay: 0,
-      source: 'MARINA / Aleson notice',
+      source: 'Pamasahe (Aug 2026)',
       verifiedAt,
-      notes: 'Resumed operations late August 2026 on Zamboanga–Lamitan route following fleet clearance.',
+      notes: 'Reported partial resumption on Zamboanga–Lamitan route in late August 2026.',
     },
     {
       id: 'trip-fastcat-lamitan-1',
@@ -106,9 +196,9 @@ function createSeedData() {
       gate: 'RoRo Ramp 1',
       status: 'On time',
       delay: 0,
-      source: 'FastCat official counter',
+      source: 'Project brief / Manila Times',
       verifiedAt,
-      notes: 'Alternative RoRo sailing to Lamitan with vehicle deck capacity.',
+      notes: 'Alternative RoRo sailing to Lamitan.',
     },
     {
       id: 'trip-weesam-jolo-1',
@@ -123,9 +213,9 @@ function createSeedData() {
       gate: 'Pier 1 · Gate C',
       status: 'PCG gale hold',
       delay: 0,
-      source: 'PCG Zamboanga sea travel advisory',
+      source: 'Project brief / PCG notice',
       verifiedAt,
-      notes: 'Fast craft held due to rough seas advisory in Sulu Sea. Larger RoRo vessels remain cleared.',
+      notes: 'Fast craft subject to PCG sea travel advisories in rough weather.',
     },
     {
       id: 'trip-montenegro-jolo-1',
@@ -140,9 +230,9 @@ function createSeedData() {
       gate: 'RoRo Ramp 3',
       status: 'On time',
       delay: 0,
-      source: 'DOTr / Montenegro dispatch',
+      source: 'DOTr / GMA News',
       verifiedAt,
-      notes: 'DOTr-listed alternative RoRo sailing for Zamboanga–Jolo overnight crossing.',
+      notes: 'Listed by DOTr as an alternative operator on Zamboanga–Jolo.',
     },
     {
       id: 'trip-ibnerizam-jolo-1',
@@ -157,9 +247,9 @@ function createSeedData() {
       gate: 'Pier 3 · Gate A',
       status: 'On time',
       delay: 0,
-      source: 'DOTr alternative lines bulletin',
+      source: 'DOTr / GMA News',
       verifiedAt,
-      notes: 'DOTr-designated alternative shipping line on Zamboanga–Jolo; tickets sold at port office.',
+      notes: 'Named by DOTr as an alternate on Zamboanga–Jolo. Port-office ticketing unverified.',
     },
     {
       id: 'trip-aleson-jolo-1',
@@ -174,9 +264,9 @@ function createSeedData() {
       gate: 'Pier 2 · Suspended',
       status: 'Suspended',
       delay: 0,
-      source: 'DOTr / MARINA fleet suspension',
+      source: 'MindaNews / DOTr (2026)',
       verifiedAt,
-      notes: 'Suspended following Jan 2026 fleet grounding. Use Montenegro or Ibnerizam Shipping Lines.',
+      notes: 'Fleet suspended since Jan 2026; check Montenegro or Ibnerizam for Jolo.',
     },
     {
       id: 'trip-ever-bongao-1',
@@ -191,9 +281,9 @@ function createSeedData() {
       gate: 'Pier 3 · Gate B',
       status: 'On time',
       delay: 0,
-      source: 'Ever Shipping port counter',
+      source: 'Project brief',
       verifiedAt,
-      notes: 'Primary overnight passenger and cargo link to Bongao, Tawi-Tawi.',
+      notes: 'Serves Zamboanga–Bongao; port-office purchase likely but unverified.',
     },
     {
       id: 'trip-aleson-bongao-1',
@@ -208,9 +298,9 @@ function createSeedData() {
       gate: 'Pier 2 · Suspended',
       status: 'Suspended',
       delay: 0,
-      source: 'MARINA suspension notice',
+      source: 'MindaNews (Apr 2026)',
       verifiedAt,
-      notes: 'Route suspended under fleet grounding; transfer to Ever Shipping Lines (MV Ever Queen).',
+      notes: 'Fleet suspended since Jan 2026; check Ever Shipping Lines for Bongao.',
     },
     {
       id: 'trip-ever-olutanga-1',
@@ -225,66 +315,66 @@ function createSeedData() {
       gate: 'Pier 3 · Gate C',
       status: 'On time',
       delay: 0,
-      source: 'Ever Shipping port counter',
+      source: 'Project brief',
       verifiedAt,
-      notes: 'Direct Zamboanga to Olutanga, Zamboanga Sibugay crossing.',
+      notes: 'Zamboanga to Olutanga, Zamboanga Sibugay crossing.',
     },
   ];
 
   const advisories = [
     {
       id: 'adv-pcg-sulu-gale',
-      title: 'PCG Zamboanga: Fast craft gale hold for Sulu Sea (Jolo)',
+      title: 'PCG Zamboanga: Sea travel advisories for Sulu & Tawi-Tawi',
       summary:
-        'Philippine Coast Guard Station Zamboanga placed fast craft below 250 GT on temporary hold for Jolo due to gusty northeast winds. Larger RoRo vessels (Montenegro, Ibnerizam) remain cleared to sail.',
+        'Philippine Coast Guard in Zamboanga issues vessel suspensions separately from operator pages during rough weather (e.g., Sulu/Tawi-Tawi trips lifted July 9, 2026). Check Coast Guard notices before heading to the pier.',
       category: 'Coast Guard',
       severity: 'critical',
-      affectedDestinations: ['Jolo'],
+      affectedDestinations: ['Jolo', 'Bongao'],
       affectedOperators: ['Weesam Express'],
-      source: 'PCG Zamboanga Sea Travel Advisory',
-      sourceUrl: 'https://coastguard.gov.ph',
-      publishedAt: '13:15 PHT · 01 Dec 2026',
+      source: 'SunStar Zamboanga / PCG',
+      sourceUrl: 'https://www.sunstar.com.ph/zamboanga/boat-trips-suspension-from-zamboanga-to-sulu-tawi-tawi-lifted',
+      publishedAt: 'Reference · Project brief',
       active: true,
     },
     {
       id: 'adv-dotr-aleson-suspension',
-      title: 'DOTr / MARINA: Aleson fleet suspension & Lamitan partial resumption',
+      title: 'DOTr / MindaNews: Aleson 2026 fleet suspension & Lamitan resumption',
       summary:
-        'Following the January 2026 fleet suspension, MV Ciara Joie 5 has resumed Zamboanga–Lamitan trips. Jolo and Bongao routes remain suspended; DOTr lists Montenegro, Ibnerizam, and Ever Shipping Lines as active alternatives.',
+        'Aleson passenger and cargo fleet was suspended after January 2026, with MV Ciara Joie 5 resuming Zamboanga–Lamitan in late August 2026. DOTr listed Montenegro, Weesam, Ibnerizam, and Ever Lines as alternatives.',
       category: 'DOTr / MARINA',
       severity: 'warning',
       affectedDestinations: ['Jolo', 'Bongao', 'Lamitan'],
       affectedOperators: ['Aleson Shipping', 'Montenegro', 'Ibnerizam Shipping Lines', 'Ever Shipping Lines'],
-      source: 'DOTr / MARINA Maritime Bulletin',
-      sourceUrl: 'https://dotr.gov.ph',
-      publishedAt: '09:00 PHT · 01 Dec 2026',
+      source: 'MindaNews / GMA News',
+      sourceUrl: 'https://www.gmanetwork.com/news/topstories/nation/974637/dotr-releases-alternative-shipping-lines-to-routes-affected-by-aleson-suspension/story',
+      publishedAt: 'Reference · Project brief',
       active: true,
     },
     {
       id: 'adv-weesam-timetable',
-      title: 'Weesam Express: Updated Zamboanga–Isabela daily fast craft timetable',
+      title: 'Weesam Express: Frequent Zamboanga–Isabela timetable updates',
       summary:
-        'Effective September 9, 2026, Weesam Express runs daily fast craft departures from Zamboanga Pier 1 to Isabela City starting at 07:00 PHT. Passengers should arrive 30 minutes prior for baggage screening.',
+        'Weesam Express announced timetable changes on May 2–3, August 24, and September 9, 2026. Confirm current sailing times before travel.',
       category: 'Operator Notice',
       severity: 'info',
       affectedDestinations: ['Isabela'],
       affectedOperators: ['Weesam Express'],
-      source: 'Weesam Express Official Notice',
-      sourceUrl: 'https://www.weesam.ph',
-      publishedAt: '08:00 PHT · 01 Dec 2026',
+      source: 'Pamasahe',
+      sourceUrl: 'https://pamasahe.com/posts/weesam-express-announces-updated-zamboanga-isabela-ferry-schedule-effective-august-24-2026',
+      publishedAt: 'Reference · Project brief',
       active: true,
     },
     {
       id: 'adv-montenegro-antifixer',
-      title: 'Port Operations: Anti-fixer & authorized ticketing reminder',
+      title: 'Port Operations: Ticketing delays & fixer warning',
       summary:
-        'Buy tickets only at official operator booths inside Port of Zamboanga (R.T. Lim Blvd, Cawa-Cawa), KCC Mall de Zamboanga counters, or verified operator websites. Avoid sidewalk fixers charging markups.',
+        'Basilan travelers have raised ticketing delays and fixers. Use operator booths inside the port or listed booking channels and confirm fares directly.',
       category: 'Port Operations',
       severity: 'info',
       affectedDestinations: ['Isabela', 'Lamitan', 'Jolo', 'Bongao', 'Olutanga'],
       affectedOperators: ['Montenegro', 'FastCat', 'Weesam Express', 'Ever Shipping Lines', 'Ibnerizam Shipping Lines'],
-      source: 'PPA Zamboanga & Montenegro Ticketing Notice',
-      publishedAt: '07:30 PHT · 01 Dec 2026',
+      source: 'Pamasahe / Project brief',
+      publishedAt: 'Reference · Project brief',
       active: true,
     },
   ];
@@ -292,55 +382,67 @@ function createSeedData() {
   const portals = [
     {
       id: 'portal-weesam-web',
-      name: 'Weesam Express Official',
+      name: 'Weesam Express',
       mark: 'WE',
       kind: 'Operator website',
       operators: ['Weesam Express'],
       url: 'https://www.weesam.ph',
       domain: 'weesam.ph',
       color: '#386751',
-      verifiedStatus: 'Official channel',
-      note: 'Primary operator website cited for Zamboanga–Isabela and Jolo fast craft schedules and bookings.',
+      verifiedStatus: 'Unverified · Confirm with operator',
+      note: 'Cited in secondhand reports as www.weesam.ph; not tested end-to-end.',
     },
     {
       id: 'portal-fastcat-web',
-      name: 'FastCat Online Ticketing',
+      name: 'FastCat',
       mark: 'FC',
       kind: 'Operator website',
       operators: ['FastCat'],
       url: 'https://fastcat.ph',
       domain: 'fastcat.ph',
       color: '#254b40',
-      verifiedStatus: 'Official channel',
-      note: 'Archipelago Philippine Ferries official site. Compare online convenience fees with walk-in counter rates.',
+      verifiedStatus: 'Unverified · Confirm with operator',
+      note: 'Online ticketing appears to be fastcat.ph; compare rates with walk-in counter.',
     },
     {
       id: 'portal-zambo-port-office',
-      name: 'Port of Zamboanga Terminal Counters',
+      name: 'Port Area Walk-in Offices',
       mark: 'PZ',
       kind: 'Walk-in office',
-      operators: ['Weesam Express', 'Montenegro', 'FastCat', 'Aleson Shipping', 'Ever Shipping Lines', 'Ibnerizam Shipping Lines'],
+      operators: ['FastCat', 'Weesam Express', 'Montenegro', 'Aleson Shipping', 'Ever Shipping Lines', 'Ibnerizam Shipping Lines'],
       domain: 'R.T. Lim Blvd, Cawa-Cawa',
       address: 'Port Area, R.T. Lim Boulevard, Cawa-Cawa, Zamboanga City',
       color: '#b66c46',
-      verifiedStatus: 'Authorized counter',
-      note: 'Official walk-in operator booths inside the port gate. Recommended for Ever, Ibnerizam, and same-day RoRo tickets without fixer markups.',
+      verifiedStatus: 'Unverified · Confirm at port',
+      note: 'FastCat walk-in office reported at Cawa-Cawa; Ever and Ibnerizam likely sell at port booths (unverified).',
     },
     {
       id: 'portal-montenegro-kcc',
-      name: 'Montenegro Satellite & KCC Counter',
+      name: 'Montenegro Satellite Desks',
       mark: 'MN',
       kind: 'Walk-in office',
       operators: ['Montenegro'],
       domain: 'KCC Mall / Alejo Alvarez St',
       address: 'KCC Mall de Zamboanga & Alejo Alvarez St, Zamboanga City',
       color: '#8c4f32',
-      verifiedStatus: 'Authorized counter',
-      note: 'Authorized satellite ticketing desks pledged by Montenegro to reduce port queues and fixer exposure.',
+      verifiedStatus: 'Unverified · Confirm with operator',
+      note: 'Pledged online booking, KCC Mall, and Alejo Alvarez St desks; live status unconfirmed.',
+    },
+    {
+      id: 'barkota',
+      name: 'Barkota',
+      mark: 'BK',
+      kind: 'Third-party portal',
+      operators: ['Montenegro', 'Ibnerizam Shipping Lines'],
+      url: 'https://www.barkota.com',
+      domain: 'barkota.com',
+      color: '#3f6a58',
+      verifiedStatus: 'Third-party portal',
+      note: 'Third-party ferry booking platform; check route availability before paying.',
     },
     {
       id: 'portal-12go',
-      name: '12Go Asia',
+      name: '12Go',
       mark: '12',
       kind: 'Third-party portal',
       operators: ['FastCat', 'Weesam Express'],
@@ -360,7 +462,7 @@ function createSeedData() {
       domain: 'phbus.com',
       color: '#5a7468',
       verifiedStatus: 'Third-party portal',
-      note: 'Partner booking portal carrying Weesam Express and historical Aleson listings.',
+      note: '12Go partner portal listing Weesam Express and Aleson.',
     },
     {
       id: 'portal-bustickets',
@@ -372,7 +474,7 @@ function createSeedData() {
       domain: 'bustickets.ph',
       color: '#637a6f',
       verifiedStatus: 'Third-party portal',
-      note: 'Third-party e-ticket reseller; verify active sailing status before paying during disruptions.',
+      note: 'Third-party portal; verify active sailing status before booking.',
     },
     {
       id: 'portal-pamasahe',
@@ -384,48 +486,11 @@ function createSeedData() {
       domain: 'pamasahe.com',
       color: '#73857d',
       verifiedStatus: 'Information only',
-      note: 'Schedule and fare reference guide; does not issue official port boarding passes.',
+      note: 'Schedule and fare reference only; does not issue boarding passes.',
     },
   ];
 
-  const reports = [
-    {
-      id: 'rep-1',
-      tripId: 'trip-montenegro-isabela-1',
-      routeLabel: 'Zamboanga → Isabela · Montenegro (08:30)',
-      reporterRole: 'Port Staff',
-      observedStatus: 'Loading cargo',
-      delay: 35,
-      note: 'Two delivery trucks still boarding at RoRo Ramp 2; departure pushed ~35 mins.',
-      moderationStatus: 'verified',
-      confirmations: 4,
-      createdAt: '13:45 PHT · 01 Dec 2026',
-    },
-    {
-      id: 'rep-2',
-      tripId: 'trip-weesam-jolo-1',
-      routeLabel: 'Zamboanga → Jolo · Weesam Express (08:00)',
-      reporterRole: 'Passenger',
-      observedStatus: 'PCG gale hold',
-      delay: 0,
-      note: 'PCG personnel advised fast craft passengers to rebook or take evening RoRo.',
-      moderationStatus: 'verified',
-      confirmations: 3,
-      createdAt: '13:20 PHT · 01 Dec 2026',
-    },
-    {
-      id: 'rep-3',
-      tripId: 'trip-aleson-lamitan-1',
-      routeLabel: 'Zamboanga → Lamitan · Aleson Shipping (09:15)',
-      reporterRole: 'Operator Rep',
-      observedStatus: 'On time',
-      delay: 0,
-      note: 'MV Ciara Joie 5 open for walk-in ticketing at Pier 2 Gate B.',
-      moderationStatus: 'pending',
-      confirmations: 2,
-      createdAt: '12:50 PHT · 01 Dec 2026',
-    },
-  ];
+  const reports = [];
 
   return { trips, advisories, portals, reports };
 }
@@ -457,34 +522,6 @@ function writeStore(store) {
   } catch {
     // In-memory store remains active if /tmp is unavailable
   }
-}
-
-function computeMeta(store) {
-  const destinations = [...new Set(store.trips.map((t) => t.destination))];
-  const verifiedDestinations = destinations.filter((dest) => {
-    const destTrips = store.trips.filter((t) => t.destination === dest);
-    const hasVerifiedTrip = destTrips.some((t) => Boolean(t.verifiedAt && t.source));
-    const hasOfficialPortal = destTrips.some((t) =>
-      store.portals.some(
-        (p) =>
-          (p.verifiedStatus === 'Official channel' || p.verifiedStatus === 'Authorized counter') &&
-          p.operators.includes(t.operator)
-      )
-    );
-    return hasVerifiedTrip && hasOfficialPortal;
-  });
-
-  const totalRoutesCount = destinations.length;
-  const verifiedRoutesCount = verifiedDestinations.length;
-  const sdgCoveragePct =
-    totalRoutesCount > 0 ? Math.round((verifiedRoutesCount / totalRoutesCount) * 100) : 0;
-
-  return {
-    lastSynced: formatPhtTimestamp(),
-    sdgCoveragePct,
-    verifiedRoutesCount,
-    totalRoutesCount,
-  };
 }
 
 async function readJsonBody(req) {
@@ -545,14 +582,24 @@ export default async function handler(req, res) {
       });
     }
 
+    // GET /api/weather
+    if (method === 'GET' && pathname === '/api/weather') {
+      const weather = await getLiveWeather();
+      return sendJson(res, 200, weather);
+    }
+
     // 2. GET /api/bootstrap
     if (method === 'GET' && pathname === '/api/bootstrap') {
+      const weather = await getLiveWeather();
       return sendJson(res, 200, {
         trips: store.trips,
         advisories: store.advisories,
         portals: store.portals,
         reports: store.reports,
-        meta: computeMeta(store),
+        weather,
+        meta: {
+          lastSynced: formatPhtTimestamp(),
+        },
       });
     }
 
@@ -596,7 +643,7 @@ export default async function handler(req, res) {
       if (body.notes !== undefined) trip.notes = String(body.notes);
 
       if (body.staffPin && body.staffPin === STAFF_PIN) {
-        trip.source = body.source || 'Verified operator / port staff';
+        trip.source = body.source || 'Operator / port staff update';
       } else if (body.source) {
         trip.source = String(body.source);
       } else {
@@ -632,7 +679,7 @@ export default async function handler(req, res) {
         affectedOperators: Array.isArray(body.affectedOperators)
           ? body.affectedOperators
           : [],
-        source: body.source || (body.staffPin === STAFF_PIN ? 'Verified Port / Operator Staff' : 'Demo Advisory Desk'),
+        source: body.source || (body.staffPin === STAFF_PIN ? 'Port / Operator Staff' : 'Demo Advisory Desk'),
         ...(body.sourceUrl ? { sourceUrl: String(body.sourceUrl) } : {}),
         publishedAt: formatPhtTimestamp(),
         active: body.active !== undefined ? Boolean(body.active) : true,

@@ -17,7 +17,6 @@ import {
   ShieldCheck,
   Ship,
   SlidersHorizontal,
-  Sparkles,
   ThumbsUp,
   Ticket,
   Waves,
@@ -25,6 +24,7 @@ import {
 } from 'lucide-react';
 import {
   fetchBootstrap,
+  fetchWeather,
   patchReport,
   patchTrip,
   postAdvisory,
@@ -35,13 +35,15 @@ import { UpdatePage } from './components/UpdatePage';
 import {
   AlternativesPanel,
   Badge,
+  BookingModal,
   BookingOptions,
   Brand,
+  WeatherCard,
+  WeatherStrip,
   button,
   field,
   isDisrupted,
   panel,
-  providerUrl,
   sortPortalsOfficialFirst,
 } from './components/ui';
 import { fallbackBootstrap } from './data/fallback';
@@ -55,6 +57,7 @@ import type {
   Portal,
   Status,
   Trip,
+  WeatherData,
 } from './types';
 
 export default function App() {
@@ -81,6 +84,7 @@ export default function App() {
   const [portals, setPortals] = useState<Portal[]>(fallbackBootstrap.portals);
   const [reports, setReports] = useState<CommunityReport[]>(fallbackBootstrap.reports);
   const [meta, setMeta] = useState<HubMeta>(fallbackBootstrap.meta);
+  const [weather, setWeather] = useState<WeatherData | undefined>(undefined);
   const [apiLive, setApiLive] = useState(false);
   const [syncing, setSyncing] = useState(false);
 
@@ -102,6 +106,11 @@ export default function App() {
       if (data.portals.length) setPortals(data.portals);
       setReports(data.reports);
       setMeta(data.meta);
+      if (data.weather) {
+        setWeather(data.weather);
+      } else {
+        fetchWeather().then(setWeather).catch(() => {});
+      }
       setApiLive(true);
       if (showFeedback) notify('Synced with Live Hub API.');
     } catch {
@@ -371,6 +380,11 @@ export default function App() {
       setPortals(data.portals.length ? data.portals : fallbackBootstrap.portals);
       setReports(data.reports);
       setMeta(data.meta);
+      if (data.weather) {
+        setWeather(data.weather);
+      } else {
+        fetchWeather().then(setWeather).catch(() => {});
+      }
       setApiLive(true);
       notify('Live Hub board reset to baseline seed.');
     } catch {
@@ -645,6 +659,8 @@ export default function App() {
               )}
             </section>
 
+            <WeatherStrip weather={weather} onOpenAdvisories={() => go('Advisories')} />
+
             {topAdvisory && (
               <button
                 onClick={() => go('Advisories')}
@@ -749,40 +765,14 @@ export default function App() {
                     </div>
                     <button
                       type="button"
-                      aria-expanded={bookingId === tr.id}
-                      aria-controls={`booking-${tr.id}`}
-                      onClick={() => setBookingId(bookingId === tr.id ? null : tr.id)}
+                      aria-haspopup="dialog"
+                      onClick={() => setBookingId(tr.id)}
                       className={`${button} w-full border border-[#cfdbcc] bg-[#edf3e8] !px-3 text-[#315c43]`}
                     >
                       {t.whereToBookBtn}
                       <ExternalLink className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                     </button>
                   </div>
-
-                  {bookingId === tr.id && (
-                    <div id={`booking-${tr.id}`}>
-                      {isDisrupted(tr.status) && (
-                        <div className="border-t border-[#e8dfc9] bg-[#fbf6e9] p-5 md:px-6">
-                          <AlternativesPanel
-                            destination={tr.destination}
-                            trips={trips}
-                            excludeTripId={tr.id}
-                            title={t.alternativesTitle}
-                            onViewTrip={openDetail}
-                          />
-                        </div>
-                      )}
-                      <BookingOptions
-                        trip={tr}
-                        portals={portals}
-                        onClose={() => setBookingId(null)}
-                        onGoToBook={() => go('Where to book')}
-                      />
-                      <div className="bg-[#f2f7f2] px-5 pb-4 md:px-6">
-                        <Meta trip={tr} />
-                      </div>
-                    </div>
-                  )}
                 </article>
               ))}
 
@@ -815,7 +805,7 @@ export default function App() {
                   First time traveling from Port of Zamboanga?
                 </h2>
                 <p className="mt-1 text-sm text-slate-600">
-                  Terminal tips, anti-fixer checklist, and SDG 11.2 island connectivity metrics.
+                  Terminal tips, ticketing reminders, and what to bring before you board.
                 </p>
               </div>
               <button
@@ -897,12 +887,12 @@ export default function App() {
                           {p.verified ? (
                             <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-800">
                               <ShieldCheck className="h-3 w-3" aria-hidden="true" />
-                              Official
+                              Verified
                             </span>
                           ) : (
                             <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-900">
                               <AlertTriangle className="h-3 w-3" aria-hidden="true" />
-                              Verify before paying
+                              Unverified · Confirm with operator
                             </span>
                           )}
                         </div>
@@ -1051,7 +1041,18 @@ export default function App() {
                   <p className="text-sm font-medium text-slate-600">
                     {selected.operator} · {selected.type}
                   </p>
-                  <Badge status={selected.status} />
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Badge status={selected.status} />
+                    <button
+                      type="button"
+                      aria-haspopup="dialog"
+                      onClick={() => setBookingId(selected.id)}
+                      className={`${button} border border-[#cfdbcc] bg-[#edf3e8] !py-1.5 text-[#315c43]`}
+                    >
+                      {t.whereToBookBtn}
+                      <ExternalLink className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                    </button>
+                  </div>
                 </div>
 
                 <h1 className="mt-4 text-3xl font-bold text-[#254b40]">
@@ -1208,6 +1209,8 @@ export default function App() {
               ))}
             </div>
 
+            <WeatherCard weather={weather} />
+
             <div className="space-y-4">
               {visibleAdvisories.map((adv) => (
                 <section
@@ -1298,32 +1301,6 @@ export default function App() {
           <>
             <h1 className="text-3xl font-bold tracking-tight text-[#254b40]">{t.guideTitle}</h1>
             <p className="mb-6 mt-3 max-w-2xl leading-7 text-slate-600">{t.guideSubtitle}</p>
-
-            <section className="mb-6 rounded-xl border border-[#dbe7df] bg-[#f2f7f2] p-6">
-              <div className="flex flex-wrap items-start justify-between gap-4">
-                <div className="max-w-2xl">
-                  <p className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-[#386751]">
-                    <Sparkles className="h-4 w-4" aria-hidden="true" />
-                    SDG 11.2 · SDG 9 · SDG 17 Measurable Impact
-                  </p>
-                  <h2 className="mt-2 text-xl font-bold text-[#254b40]">
-                    {meta.verifiedRoutesCount} of {meta.totalRoutesCount} Zamboanga ferry routes
-                    verified ({meta.sdgCoveragePct}%)
-                  </h2>
-                  <p className="mt-2 text-sm leading-6 text-slate-700">
-                    Tracking the share of inter-island ferry routes from Zamboanga City (Basilan,
-                    Sulu, Tawi-Tawi, Zamboanga Sibugay) with a published, timestamped service
-                    status and at least one verified official purchase channel.
-                  </p>
-                </div>
-                <div className="rounded-xl border border-[#cfdbcc] bg-white px-5 py-4 text-center">
-                  <p className="text-3xl font-extrabold text-[#254b40]">
-                    {meta.sdgCoveragePct}%
-                  </p>
-                  <p className="mt-1 text-xs font-medium text-slate-600">Route clarity index</p>
-                </div>
-              </div>
-            </section>
 
             <div className={`${panel} divide-y divide-slate-100 px-5 md:px-7`}>
               {[
@@ -1442,6 +1419,21 @@ export default function App() {
           );
         })}
       </nav>
+
+      {bookingId &&
+        (() => {
+          const bookingTrip = trips.find((tr) => tr.id === bookingId);
+          return bookingTrip ? (
+            <BookingModal
+              trip={bookingTrip}
+              trips={trips}
+              portals={portals}
+              onClose={() => setBookingId(null)}
+              onGoToBook={() => go('Where to book')}
+              onViewTrip={openDetail}
+            />
+          ) : null;
+        })()}
 
       {toast && (
         <div

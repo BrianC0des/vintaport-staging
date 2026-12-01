@@ -5,6 +5,7 @@ import type {
   Portal,
   Status,
   Trip,
+  WeatherData,
 } from '../types';
 
 const API_BASE = `${(import.meta.env.VITE_API_URL || '').replace(/\/$/, '')}/api`;
@@ -113,6 +114,7 @@ export async function fetchBootstrap(): Promise<BootstrapResponse> {
     portals?: Portal[];
     reports?: Record<string, unknown>[];
     meta?: BootstrapResponse['meta'];
+    weather?: WeatherData;
   }>('/bootstrap');
 
   return {
@@ -126,11 +128,13 @@ export async function fetchBootstrap(): Promise<BootstrapResponse> {
       : [],
     meta: data.meta || {
       lastSynced: new Date().toLocaleString(),
-      sdgCoveragePct: 86,
-      verifiedRoutesCount: 6,
-      totalRoutesCount: 7,
     },
+    weather: data.weather,
   };
+}
+
+export async function fetchWeather(): Promise<WeatherData> {
+  return requestJson<WeatherData>('/weather');
 }
 
 export async function patchTrip(
@@ -229,9 +233,6 @@ export async function postReset(): Promise<BootstrapResponse> {
       : [],
     meta: data.meta || {
       lastSynced: new Date().toLocaleString(),
-      sdgCoveragePct: 86,
-      verifiedRoutesCount: 6,
-      totalRoutesCount: 7,
     },
   };
 }

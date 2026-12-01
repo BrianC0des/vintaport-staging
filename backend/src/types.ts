@@ -55,8 +55,8 @@ export type PortalKind =
   | 'Information only';
 
 export type PortalVerifiedStatus =
-  | 'Official channel'
-  | 'Authorized counter'
+  | 'Reference only'
+  | 'Unverified'
   | 'Third-party portal'
   | 'Information only';
 

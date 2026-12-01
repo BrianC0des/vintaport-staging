@@ -50,7 +50,7 @@ export const copy: Record<Language, CopyDict> = {
       'Combined Philippine Coast Guard sea travel advisories, DOTr/MARINA fleet notices, and operator timetable updates.',
     guideTitle: 'A little preparation. A smoother trip.',
     guideSubtitle:
-      'Port of Zamboanga terminal tips, anti-fixer checklist, and SDG 11.2 island connectivity tracking.',
+      'Port of Zamboanga terminal tips, ticketing reminders, and what to bring before you board.',
     updateTitle: 'Community reports & port updates.',
     updateSubtitle:
       'Passengers can report live pier observations, and port or operator staff can update sailings and advisories.',
@@ -110,7 +110,7 @@ export const copy: Record<Language, CopyDict> = {
       'Pinagsamang sea travel advisory ng Philippine Coast Guard, DOTr/MARINA, at mga operator.',
     guideTitle: 'Kaunting paghahanda. Mas maayos na biyahe.',
     guideSubtitle:
-      'Mga tip sa terminal ng Zamboanga, paalala laban sa fixer, at ulat sa SDG 11.2.',
+      'Mga tip sa terminal ng Zamboanga, paalala sa pagbili ng tiket, at mga dapat dalhin bago sumakay.',
     updateTitle: 'Ulat ng pasahero at port staff.',
     updateSubtitle:
       'Maaaring mag-ulat ng aktwal na lagay sa pier o mag-post ng opisyal na abiso ang staff.',

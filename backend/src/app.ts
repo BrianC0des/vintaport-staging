@@ -12,6 +12,7 @@ import {
   TripStatus,
   VALID_TRIP_STATUSES,
 } from './types';
+import { getLiveWeather } from './weather';
 
 export const app = express();
 
@@ -23,37 +24,6 @@ const STAFF_PIN = 'ZAMBO2026';
 
 function isValidTripStatus(value: unknown): value is TripStatus {
   return typeof value === 'string' && VALID_TRIP_STATUSES.includes(value as TripStatus);
-}
-
-function computeBootstrapMeta(store: ReturnType<typeof readStore>) {
-  const destinations = Array.from(new Set(store.trips.map((t) => t.destination)));
-  const totalRoutesCount = destinations.length;
-
-  const verifiedChannels = new Set(
-    store.portals
-      .filter(
-        (p) =>
-          p.verifiedStatus === 'Official channel' || p.verifiedStatus === 'Authorized counter'
-      )
-      .flatMap((p) => p.operators)
-  );
-
-  const verifiedRoutesCount = destinations.filter((dest) => {
-    const routeTrips = store.trips.filter((t) => t.destination === dest);
-    const hasStatus = routeTrips.some((t) => Boolean(t.verifiedAt && t.status));
-    const hasOfficialChannel = routeTrips.some((t) => verifiedChannels.has(t.operator));
-    return hasStatus && hasOfficialChannel;
-  }).length;
-
-  const sdgCoveragePct =
-    totalRoutesCount > 0 ? Math.round((verifiedRoutesCount / totalRoutesCount) * 100) : 0;
-
-  return {
-    lastSynced: store.lastSynced,
-    sdgCoveragePct,
-    verifiedRoutesCount,
-    totalRoutesCount,
-  };
 }
 
 app.get('/api/health', (_req: Request, res: Response) => {
@@ -71,14 +41,23 @@ app.get('/api/health', (_req: Request, res: Response) => {
   });
 });
 
-app.get('/api/bootstrap', (_req: Request, res: Response) => {
+app.get('/api/weather', async (_req: Request, res: Response) => {
+  const weather = await getLiveWeather();
+  res.json(weather);
+});
+
+app.get('/api/bootstrap', async (_req: Request, res: Response) => {
   const store = readStore();
+  const weather = await getLiveWeather();
   res.json({
     trips: store.trips,
     advisories: store.advisories,
     portals: store.portals,
     reports: store.reports,
-    meta: computeBootstrapMeta(store),
+    weather,
+    meta: {
+      lastSynced: store.lastSynced,
+    },
   });
 });
 
@@ -156,7 +135,7 @@ app.patch('/api/trips/:id', (req: Request, res: Response) => {
     typeof body.source === 'string' && body.source.trim()
       ? body.source.trim()
       : rawPin === STAFF_PIN
-        ? 'Verified operator / port staff'
+        ? 'Operator / port staff update'
         : 'Demo operator update';
 
   const updated: Trip = {
