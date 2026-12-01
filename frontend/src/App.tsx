@@ -70,6 +70,7 @@ export default function App() {
   const [selectedId, setSelectedId] = useState('VP101');
   const [portalQuery, setPortalQuery] = useState('');
   const [portalKind, setPortalKind] = useState('All channels');
+  const [expandedPortalId, setExpandedPortalId] = useState<string | null>(null);
   const [advisoryCategory, setAdvisoryCategory] = useState('All');
   const [toast, setToast] = useState('');
   const [online, setOnline] = useState(navigator.onLine);
@@ -738,14 +739,16 @@ export default function App() {
                         ₱{tr.fare.toLocaleString()}
                       </p>
                       <button
+                        type="button"
                         onClick={() => openDetail(tr)}
-                        className="min-h-11 text-xs font-medium text-[#3d6c52] underline underline-offset-4"
+                        className="min-h-11 text-xs font-medium text-[#3d6c52] underline underline-offset-4 hover:text-[#254b40]"
                         aria-label={`View ${tr.operator} ${tr.time} trip details`}
                       >
                         {t.tripDetailsBtn}
                       </button>
                     </div>
                     <button
+                      type="button"
                       aria-expanded={bookingId === tr.id}
                       aria-controls={`booking-${tr.id}`}
                       onClick={() => setBookingId(bookingId === tr.id ? null : tr.id)}
@@ -874,10 +877,13 @@ export default function App() {
 
             <div className="grid gap-4 md:grid-cols-2">
               {visiblePortals.map((p) => {
+                const portalKey = p.id || p.name;
                 const isOfficial =
                   p.kind === 'Operator website' || p.kind === 'Walk-in office';
+                const isWalkIn = p.kind === 'Walk-in office';
+                const isExpanded = expandedPortalId === portalKey;
                 return (
-                  <article key={p.id || p.name} className={`${panel} min-w-0 p-5`}>
+                  <article key={portalKey} className={`${panel} min-w-0 p-5`}>
                     <div className="flex items-center gap-3">
                       <span
                         className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg font-bold text-white"
@@ -904,44 +910,87 @@ export default function App() {
                           {p.kind} · {p.domain}
                         </p>
                       </div>
-                      <a
-                        className={`${button} shrink-0 ${
-                          isOfficial
-                            ? 'bg-[#386751] text-white'
-                            : 'border border-[#d4dfcf] text-[#356045]'
-                        }`}
-                        href={p.url}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        aria-label={`Open ${p.name} in a new tab`}
-                      >
-                        {p.kind === 'Information only'
-                          ? 'Read'
-                          : p.kind === 'Walk-in office'
-                            ? 'Details'
-                            : 'Visit'}
-                        <ExternalLink className="h-4 w-4" aria-hidden="true" />
-                      </a>
+                      {isWalkIn ? (
+                        <button
+                          type="button"
+                          aria-expanded={isExpanded}
+                          onClick={() =>
+                            setExpandedPortalId(isExpanded ? null : portalKey)
+                          }
+                          className={`${button} shrink-0 bg-[#386751] text-white`}
+                        >
+                          {isExpanded ? 'Hide details' : 'Details'}
+                          <Building2 className="h-4 w-4" aria-hidden="true" />
+                        </button>
+                      ) : (
+                        <a
+                          className={`${button} shrink-0 ${
+                            isOfficial
+                              ? 'bg-[#386751] text-white'
+                              : 'border border-[#d4dfcf] text-[#356045]'
+                          }`}
+                          href={p.url}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          aria-label={`Open ${p.name} in a new tab`}
+                        >
+                          {p.kind === 'Information only' ? 'Read' : 'Visit'}
+                          <ExternalLink className="h-4 w-4" aria-hidden="true" />
+                        </a>
+                      )}
                     </div>
-                    <p className="mt-3 text-sm leading-6 text-slate-600">{p.note}</p>
-                    {p.address && (
-                      <p className="mt-2 flex items-center gap-1.5 text-xs font-medium text-[#254b40]">
-                        <Building2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                        {p.address}
-                      </p>
-                    )}
-                    {p.operators.length > 0 && (
-                      <div className="mt-3 flex flex-wrap gap-1.5">
-                        {p.operators.map((op) => (
-                          <span
-                            key={op}
-                            className="rounded-md border border-[#e0e7e4] bg-[#fafbf8] px-2 py-0.5 text-[11px] font-medium text-slate-600"
+
+                    {isWalkIn && isExpanded && (
+                      <div className="mt-4 rounded-lg border border-[#dbe7df] bg-[#f2f7f2] p-4 text-sm text-[#293e35]">
+                        <p className="font-semibold text-[#254b40]">
+                          Authorized Port Counter Details
+                        </p>
+                        <p className="mt-1 text-slate-700">{p.note}</p>
+                        {p.address && (
+                          <p className="mt-2 flex items-center gap-1.5 text-xs font-medium text-[#254b40]">
+                            <MapPin className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                            {p.address}
+                          </p>
+                        )}
+                        <div className="mt-3 flex flex-wrap items-center gap-3">
+                          <a
+                            href={p.url}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1 text-xs font-semibold text-[#35644d] underline underline-offset-4"
                           >
-                            {op}
-                          </span>
-                        ))}
+                            View reference source
+                            <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+                          </a>
+                        </div>
                       </div>
                     )}
+
+                    <details className="mt-4">
+                      <summary className="min-h-11 cursor-pointer content-center text-sm font-medium text-slate-600">
+                        Channel details &amp; source
+                      </summary>
+                      <p className="mt-2 text-sm leading-6 text-slate-600">{p.note}</p>
+                      {p.address && (
+                        <p className="mt-2 flex items-center gap-1.5 text-xs font-medium text-[#254b40]">
+                          <Building2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                          {p.address}
+                        </p>
+                      )}
+                      {p.operators.length > 0 && (
+                        <div className="mt-3 flex flex-wrap gap-1.5">
+                          {p.operators.map((op) => (
+                            <span
+                              key={op}
+                              className="rounded-md border border-[#e0e7e4] bg-[#fafbf8] px-2 py-0.5 text-[11px] font-medium text-slate-600"
+                            >
+                              {op}
+                            </span>
+                          ))}
+                        </div>
+                      )}
+                      <Meta />
+                    </details>
                   </article>
                 );
               })}
@@ -951,6 +1000,7 @@ export default function App() {
               <div className={`${panel} p-8 text-center`}>
                 <h2 className="text-xl font-bold">No matching providers</h2>
                 <button
+                  type="button"
                   className={`${button} mt-4 text-teal-800`}
                   onClick={() => {
                     setPortalQuery('');
@@ -961,6 +1011,27 @@ export default function App() {
                 </button>
               </div>
             )}
+
+            <details className={`${panel} mt-6 p-5`}>
+              <summary className="min-h-11 cursor-pointer content-center font-semibold text-[#254b40]">
+                Buying at a ticket counter instead?
+              </summary>
+              <p className="mt-3 text-sm leading-7 text-slate-600">
+                Montenegro, Aleson, FastCat, Ever Shipping, and Ibnerizam operate authorized
+                counters at the Port of Zamboanga Passenger Terminal (R.T. Lim Boulevard /
+                Cawa-Cawa). Always ask terminal PPA staff for the official operator window and
+                avoid sidewalk fixers or unverified payment accounts.
+              </p>
+              <button
+                type="button"
+                onClick={() => go('Travel guide')}
+                className={`${button} mt-3 !px-0 text-teal-800`}
+              >
+                Counter and check-in tips
+                <ArrowRight className="h-4 w-4" aria-hidden="true" />
+              </button>
+              <Meta />
+            </details>
           </>
         )}
 
@@ -1341,7 +1412,7 @@ export default function App() {
 
       <nav
         aria-label="Mobile navigation"
-        className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-4 border-t border-[#dfe6d9] bg-white px-2 pb-[max(8px,env(safe-area-inset-bottom))] pt-2 md:hidden"
+        className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 border-t border-[#dfe6d9] bg-white px-1 pb-[max(8px,env(safe-area-inset-bottom))] pt-2 md:hidden"
       >
         {(
           [
@@ -1349,22 +1420,24 @@ export default function App() {
             { name: 'Where to book' as Page, label: t.navBook, icon: Ticket },
             { name: 'Advisories' as Page, label: t.navAdvisories, icon: Waves },
             { name: 'Travel guide' as Page, label: t.navGuide, icon: Info },
+            { name: 'Update' as Page, label: t.navUpdate, icon: ShieldCheck },
           ] as const
         ).map((n) => {
           const IconComp = n.icon;
           return (
             <button
               key={n.name}
+              type="button"
               aria-current={page === n.name ? 'page' : undefined}
               onClick={() => go(n.name)}
-              className={`flex min-h-12 flex-col items-center justify-center gap-1 rounded-lg text-[11px] ${
+              className={`flex min-h-12 flex-col items-center justify-center gap-1 rounded-lg px-1 text-[10px] ${
                 page === n.name
                   ? 'bg-[#edf3e7] font-bold text-[#315b42]'
                   : 'text-slate-600'
               }`}
             >
               <IconComp className="h-4 w-4" aria-hidden="true" />
-              <span className="truncate">{n.label}</span>
+              <span className="max-w-full truncate">{n.label}</span>
             </button>
           );
         })}
